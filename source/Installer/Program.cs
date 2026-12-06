@@ -28,7 +28,7 @@ namespace ControllerLogoffInstaller
 
         public InstallWindow()
         {
-            Text = "Controller Logoff 1.1.0 — vatSys installer";
+            Text = "Controller Logoff 1.1.1 — vatSys installer";
             Font = SystemFonts.MessageBoxFont;
             ClientSize = new Size(670, 335);
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -123,7 +123,7 @@ namespace ControllerLogoffInstaller
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
             result.ForeColor = Color.DarkGreen;
-            result.Text = "Installed: " + target + "\r\nRestart vatSys and open Connection. Tools > Controller Logoff is also available.";
+            result.Text = "Installed: " + target + "\r\nRestart vatSys and open Connection to set your logoff time.";
         }
     }
 }

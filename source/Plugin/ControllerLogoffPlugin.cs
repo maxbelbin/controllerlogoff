@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.ComponentModel.Composition;
 using System.Drawing;
 using System.Linq;
@@ -18,25 +17,19 @@ namespace ControllerLogoff
         private readonly bool owner;
         private readonly PlanState state = new PlanState();
         private readonly NetworkBridge bridge;
-        private readonly List<PlanEditor> editors = new List<PlanEditor>();
         private System.Threading.Timer startup;
         private System.Windows.Forms.Timer timer;
-        private CustomToolStripMenuItem menu;
-        private Form connectionWindow;
-        private Form toolWindow;
         private PlanEditor connectionEditor;
-        private Control nativeStatusPanel;
-        private Rectangle nativeStatusBounds;
         private int initialized;
         private bool disposed;
-        public string Name { get { return "Controller Logoff 1.1.0"; } }
+        public string Name { get { return "Controller Logoff 1.1.1"; } }
 
         public ControllerLogoffPlugin()
         {
             bridge = new NetworkBridge(state);
             owner = Interlocked.CompareExchange(ref activeInstance, 1, 0) == 0;
             if (!owner) return;
-            DiagnosticLog.Write("ControllerLogoff 1.1.0; vatSys " + typeof(Network).Assembly.GetName().Version + "; DLL " + GetType().Assembly.Location);
+            DiagnosticLog.Write("ControllerLogoff 1.1.1; vatSys " + typeof(Network).Assembly.GetName().Version + "; DLL " + GetType().Assembly.Location);
             startup = new System.Threading.Timer(delegate
             {
                 if (disposed) return;
@@ -50,10 +43,6 @@ namespace ControllerLogoff
             if (disposed || Interlocked.CompareExchange(ref initialized, 1, 0) != 0) return;
             try
             {
-                var item = new ToolStripMenuItem("Controller Logoff");
-                item.Click += delegate { OpenToolWindow(); };
-                menu = new CustomToolStripMenuItem(CustomToolStripMenuItemWindowType.Main, CustomToolStripMenuItemCategory.Tools, item);
-                MMI.AddCustomMenuItem(menu);
                 Network.Connected += OnConnected;
                 Network.Disconnected += OnDisconnected;
                 Application.ApplicationExit += OnApplicationExit;
@@ -71,7 +60,6 @@ namespace ControllerLogoff
                 Network.Connected -= OnConnected;
                 Network.Disconnected -= OnDisconnected;
                 Application.ApplicationExit -= OnApplicationExit;
-                if (menu != null) { MMI.RemoveCustomMenuItem(menu); menu.Item.Dispose(); menu = null; }
                 Interlocked.Exchange(ref initialized, 0);
             }
         }
@@ -82,33 +70,25 @@ namespace ControllerLogoff
             bridge.Refresh();
             if (bridge.Connected) state.ConnectionOpened();
             try { AttachConnectionWindow(); }
-            catch (Exception ex) { DiagnosticLog.Write("Connection field unavailable; Tools remains available: " + ex.Message); }
-            RefreshEditors();
+            catch (Exception ex) { DiagnosticLog.Write("Connection field unavailable: " + ex.Message); }
+            RefreshEditor();
         }
 
         private void OnConnected(object sender, EventArgs e)
         {
             state.ConnectionOpened();
             bridge.Refresh();
-            MMI.InvokeOnGUI(RefreshEditors);
+            MMI.InvokeOnGUI(RefreshEditor);
         }
         private void OnDisconnected(object sender, EventArgs e)
         {
             state.ConnectionClosed();
-            MMI.InvokeOnGUI(RefreshEditors);
+            MMI.InvokeOnGUI(RefreshEditor);
         }
 
-        private PlanEditor CreateEditor(Font font, int inputLeft, int inputWidth, int fieldHeight, int rowHeight)
+        private void RefreshEditor()
         {
-            var editor = new PlanEditor(state, RefreshEditors, font, inputLeft, inputWidth, fieldHeight, rowHeight);
-            editors.Add(editor);
-            return editor;
-        }
-
-        private void RefreshEditors()
-        {
-            editors.RemoveAll(editor => editor.IsDisposed);
-            foreach (PlanEditor editor in editors) editor.Synchronize();
+            if (connectionEditor != null && !connectionEditor.IsDisposed) connectionEditor.Synchronize();
         }
 
         private void AttachConnectionWindow()
@@ -121,33 +101,66 @@ namespace ControllerLogoff
             Control fieldTemplate = window.Controls.Find("PasswordField", true).FirstOrDefault();
             Control statusPanel = window.Controls.Find("ErrorPanel", true).FirstOrDefault();
             Control connectButton = window.Controls.Find("ConnectButton", true).FirstOrDefault();
-            if (fieldTemplate == null || statusPanel == null || connectButton == null)
+            Label statusLabel = statusPanel?.Controls["ErrorLabel"] as Label;
+            if (fieldTemplate == null || statusLabel == null || connectButton == null ||
+                statusPanel.Parent != window || connectButton.Parent != window)
                 throw new NotSupportedException("The compact Connection layout was not found.");
-            Point fieldPosition = PositionInWindow(fieldTemplate, window);
-            float scale = window.DeviceDpi / 96f;
-            int left = statusPanel.Left;
-            int inputLeft = fieldPosition.X - left;
-            int inputWidth = Math.Max((int)Math.Round(80 * scale), TextRenderer.MeasureText("0000", fieldTemplate.Font).Width + 12);
-            int rowHeight = Math.Max(statusPanel.Height, fieldTemplate.Height);
-            int editorWidth = inputLeft + inputWidth + 2;
-            int statusLeft = left + editorWidth + (int)Math.Round(14 * scale);
-            int statusRight = Math.Min(statusPanel.Right, connectButton.Left - (int)Math.Round(6 * scale));
-            if (inputLeft < 1 || statusRight - statusLeft < (int)Math.Round(140 * scale))
-                throw new NotSupportedException("There is insufficient room for the compact logoff field in this Connection layout.");
-            window.SuspendLayout();
+            connectionEditor = AttachEditor(window, fieldTemplate, statusLabel, connectButton);
+        }
+
+        private PlanEditor AttachEditor(Form window, Control fieldTemplate, Label statusLabel, Control connectButton)
+        {
+            Control panel = statusLabel.Parent;
+            int inputLeft = PositionInWindow(fieldTemplate, window).X - panel.Left;
+            int inputWidth = Math.Max(fieldTemplate.Width * 2 / 5, TextRenderer.MeasureText("0000", fieldTemplate.Font).Width + 12);
+            // Match the gap on the button side so the text is centred between the field and button.
+            int gap = Math.Max(0, connectButton.Left - panel.Right);
+            int editorWidth = inputLeft + inputWidth + gap;
+            if (inputLeft < 1 || panel.ClientSize.Width - editorWidth < TextRenderer.MeasureText("Disconnected", statusLabel.Font).Width)
+                throw new NotSupportedException("There is insufficient room for the logoff field in this Connection layout.");
+
+            var editor = new PlanEditor(state, fieldTemplate.Font, inputLeft, inputWidth,
+                fieldTemplate.Height, new Size(editorWidth, panel.ClientSize.Height));
+            var originalBounds = statusLabel.Bounds;
+            var originalAnchor = statusLabel.Anchor;
+            var originalDock = statusLabel.Dock;
+            var originalAlign = statusLabel.TextAlign;
+            bool originalAutoSize = statusLabel.AutoSize;
+            int originalTop = panel.Top;
+            editor.Disposed += delegate
+            {
+                if (panel.IsDisposed || panel.Disposing || statusLabel.IsDisposed) return;
+                panel.SuspendLayout();
+                try
+                {
+                    panel.Top = originalTop;
+                    statusLabel.Dock = originalDock;
+                    if (originalDock == DockStyle.None) statusLabel.Anchor = originalAnchor;
+                    statusLabel.Bounds = originalBounds;
+                    statusLabel.TextAlign = originalAlign;
+                    statusLabel.AutoSize = originalAutoSize;
+                }
+                finally { panel.ResumeLayout(true); }
+            };
+
+            panel.SuspendLayout();
             try
             {
-                connectionEditor = CreateEditor(fieldTemplate.Font, inputLeft, inputWidth, fieldTemplate.Height, rowHeight);
-                connectionEditor.Location = new Point(left, statusPanel.Top);
-                nativeStatusPanel = statusPanel;
-                nativeStatusBounds = statusPanel.Bounds;
-                statusPanel.Bounds = new Rectangle(statusLeft, statusPanel.Top, statusRight - statusLeft, statusPanel.Height);
-                window.Controls.Add(connectionEditor);
-                connectionEditor.BringToFront();
-                connectionWindow = window;
-                DiagnosticLog.Write("Added native compact logoff field without resizing Connection or controller information.");
+                panel.Top = connectButton.Top + (connectButton.Height - panel.Height) / 2;
+                statusLabel.AutoSize = false;
+                statusLabel.TextAlign = ContentAlignment.MiddleCenter;
+                statusLabel.Dock = DockStyle.Fill;
+                panel.Controls.Add(editor);
+                // WinForms docks in reverse z-order. Reserve the editor's width before filling the rest.
+                statusLabel.BringToFront();
             }
-            finally { window.ResumeLayout(true); }
+            catch
+            {
+                editor.Dispose();
+                throw;
+            }
+            finally { panel.ResumeLayout(true); }
+            return editor;
         }
 
         private static Point PositionInWindow(Control control, Form window)
@@ -156,25 +169,6 @@ namespace ControllerLogoff
             for (Control parent = control.Parent; parent != null && parent != window; parent = parent.Parent)
                 position.Offset(parent.Location);
             return position;
-        }
-
-        private void OpenToolWindow()
-        {
-            if (toolWindow != null && !toolWindow.IsDisposed)
-            {
-                toolWindow.Show(); toolWindow.BringToFront(); return;
-            }
-            Font font = MMI.eurofont_winsml ?? SystemFonts.MessageBoxFont;
-            PlanEditor editor = CreateEditor(font, 130, 80, font.Height + 8, font.Height + 12);
-            toolWindow = new Form
-            {
-                Text = "Controller Logoff", ClientSize = new Size(editor.Width + 8, editor.Height + 8),
-                StartPosition = FormStartPosition.CenterScreen, FormBorderStyle = FormBorderStyle.FixedDialog,
-                MaximizeBox = false, MinimizeBox = false, BackColor = editor.BackColor
-            };
-            editor.Location = new Point(4, 4);
-            toolWindow.Controls.Add(editor);
-            toolWindow.Show();
         }
 
         public void OnFDRUpdate(FDP2.FDR updated) { }
@@ -191,13 +185,7 @@ namespace ControllerLogoff
             Network.Disconnected -= OnDisconnected;
             Application.ApplicationExit -= OnApplicationExit;
             bridge.Dispose();
-            if (menu != null) { MMI.RemoveCustomMenuItem(menu); menu.Item.Dispose(); }
-            if (toolWindow != null && !toolWindow.IsDisposed) toolWindow.Dispose();
-            if (connectionWindow != null && !connectionWindow.IsDisposed)
-            {
-                if (connectionEditor != null) connectionEditor.Dispose();
-                if (nativeStatusPanel != null && !nativeStatusPanel.IsDisposed) nativeStatusPanel.Bounds = nativeStatusBounds;
-            }
+            if (connectionEditor != null) connectionEditor.Dispose();
             Interlocked.Exchange(ref activeInstance, 0);
         }
     }

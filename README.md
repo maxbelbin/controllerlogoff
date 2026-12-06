@@ -1,6 +1,8 @@
-# Controller Logoff — v1.1.0 Compact source
+# Controller Logoff — v1.1.1
 
-This archive contains the complete, unchanged source from the v1.1.0 Compact release:
+Open **Settings → Connection** in vatSys and enter your planned logoff time (UTC) as four digits, for example `1430`. The connection status is centred between the time field and the Connect or Disconnect button.
+
+## Source
 
 - `source/Plugin` — vatSys plugin, native compact UTC field, and host integration.
 - `source/Core` — logoff state, controller-information responses, and query handling.
@@ -13,7 +15,7 @@ This archive contains the complete, unchanged source from the v1.1.0 Compact rel
 Requirements: Windows, the .NET 8 SDK or later, and your installed vatSys files.
 The plugin and installer target .NET Framework 4.7.2.
 
-Extract the ZIP, open PowerShell in this folder, and run:
+From the repository root, run the following in PowerShell:
 
 ```powershell
 .\source\Build.ps1 -VatsysExe "C:\Program Files (x86)\vatSys\bin\vatSys.exe"
@@ -37,6 +39,3 @@ replacing its plugin DLL. Only one copy should be installed in the active profil
 The official vatSys executable and its libraries are referenced from your local
 installation; they are not included in this source archive. Package references
 are restored by the .NET SDK during the build.
-
-All 14 original source/build files are preserved byte for byte. This is a source
-export of the compact release, with no plugin code changes.

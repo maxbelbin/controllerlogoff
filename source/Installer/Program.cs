@@ -28,7 +28,7 @@ namespace ControllerLogoffInstaller
 
         public InstallWindow()
         {
-            Text = "Controller Logoff 1.1.1 — vatSys installer";
+            Text = "Controller Logoff 1.1.2 — vatSys installer";
             Font = SystemFonts.MessageBoxFont;
             ClientSize = new Size(670, 335);
             FormBorderStyle = FormBorderStyle.FixedDialog;

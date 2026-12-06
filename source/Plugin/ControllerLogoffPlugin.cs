@@ -22,14 +22,14 @@ namespace ControllerLogoff
         private PlanEditor connectionEditor;
         private int initialized;
         private bool disposed;
-        public string Name { get { return "Controller Logoff 1.1.1"; } }
+        public string Name { get { return "Controller Logoff 1.1.2"; } }
 
         public ControllerLogoffPlugin()
         {
             bridge = new NetworkBridge(state);
             owner = Interlocked.CompareExchange(ref activeInstance, 1, 0) == 0;
             if (!owner) return;
-            DiagnosticLog.Write("ControllerLogoff 1.1.1; vatSys " + typeof(Network).Assembly.GetName().Version + "; DLL " + GetType().Assembly.Location);
+            DiagnosticLog.Write("ControllerLogoff 1.1.2; vatSys " + typeof(Network).Assembly.GetName().Version + "; DLL " + GetType().Assembly.Location);
             startup = new System.Threading.Timer(delegate
             {
                 if (disposed) return;
@@ -113,27 +113,39 @@ namespace ControllerLogoff
             Control panel = statusLabel.Parent;
             int inputLeft = PositionInWindow(fieldTemplate, window).X - panel.Left;
             int inputWidth = Math.Max(fieldTemplate.Width * 2 / 5, TextRenderer.MeasureText("0000", fieldTemplate.Font).Width + 12);
-            // Match the gap on the button side so the text is centred between the field and button.
+            int editorWidth = inputLeft + inputWidth;
             int gap = Math.Max(0, connectButton.Left - panel.Right);
-            int editorWidth = inputLeft + inputWidth + gap;
-            if (inputLeft < 1 || panel.ClientSize.Width - editorWidth < TextRenderer.MeasureText("Disconnected", statusLabel.Font).Width)
+            int statusLeft = panel.Left + editorWidth + gap;
+            int statusWidth = connectButton.Left - gap - statusLeft;
+            if (inputLeft < 1 || statusWidth < TextRenderer.MeasureText("Disconnected", statusLabel.Font).Width)
                 throw new NotSupportedException("There is insufficient room for the logoff field in this Connection layout.");
 
+            // ErrorPanel is a FlowLayoutPanel. Keep the editor on the form so the host
+            // never wraps the editor or the native status label into a second line.
             var editor = new PlanEditor(state, fieldTemplate.Font, inputLeft, inputWidth,
-                fieldTemplate.Height, new Size(editorWidth, panel.ClientSize.Height));
+                fieldTemplate.Height, new Size(editorWidth, connectButton.Height));
+            editor.Location = new Point(panel.Left, connectButton.Top);
+            var originalPanelBounds = panel.Bounds;
             var originalBounds = statusLabel.Bounds;
             var originalAnchor = statusLabel.Anchor;
             var originalDock = statusLabel.Dock;
             var originalAlign = statusLabel.TextAlign;
+            var originalMargin = statusLabel.Margin;
             bool originalAutoSize = statusLabel.AutoSize;
-            int originalTop = panel.Top;
+            LayoutEventHandler fitStatus = delegate
+            {
+                if (statusLabel.Bounds != panel.DisplayRectangle)
+                    statusLabel.Bounds = panel.DisplayRectangle;
+            };
             editor.Disposed += delegate
             {
-                if (panel.IsDisposed || panel.Disposing || statusLabel.IsDisposed) return;
+                panel.Layout -= fitStatus;
+                if (window.Disposing || panel.IsDisposed || panel.Disposing || statusLabel.IsDisposed) return;
                 panel.SuspendLayout();
                 try
                 {
-                    panel.Top = originalTop;
+                    panel.Bounds = originalPanelBounds;
+                    statusLabel.Margin = originalMargin;
                     statusLabel.Dock = originalDock;
                     if (originalDock == DockStyle.None) statusLabel.Anchor = originalAnchor;
                     statusLabel.Bounds = originalBounds;
@@ -143,23 +155,33 @@ namespace ControllerLogoff
                 finally { panel.ResumeLayout(true); }
             };
 
+            window.SuspendLayout();
             panel.SuspendLayout();
             try
             {
-                panel.Top = connectButton.Top + (connectButton.Height - panel.Height) / 2;
+                panel.Bounds = new Rectangle(statusLeft, connectButton.Top, statusWidth, connectButton.Height);
                 statusLabel.AutoSize = false;
+                statusLabel.Dock = DockStyle.None;
+                statusLabel.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+                statusLabel.Margin = Padding.Empty;
                 statusLabel.TextAlign = ContentAlignment.MiddleCenter;
-                statusLabel.Dock = DockStyle.Fill;
-                panel.Controls.Add(editor);
-                // WinForms docks in reverse z-order. Reserve the editor's width before filling the rest.
-                statusLabel.BringToFront();
+                if (string.IsNullOrEmpty(statusLabel.Text))
+                    statusLabel.Text = connectButton.Text == "Disconnect" ? "Connected" : "Disconnected";
+                statusLabel.Bounds = panel.DisplayRectangle;
+                panel.Layout += fitStatus;
+                window.Controls.Add(editor);
+                editor.BringToFront();
             }
             catch
             {
                 editor.Dispose();
                 throw;
             }
-            finally { panel.ResumeLayout(true); }
+            finally
+            {
+                panel.ResumeLayout(true);
+                window.ResumeLayout(true);
+            }
             return editor;
         }
 

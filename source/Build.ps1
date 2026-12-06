@@ -23,6 +23,8 @@ dotnet build (Join-Path $PSScriptRoot 'Plugin\ControllerLogoff.csproj') -c Relea
 if ($LASTEXITCODE -ne 0) { throw 'Plugin build failed.' }
 dotnet run --project (Join-Path $PSScriptRoot 'Checks\Checks.csproj') -c Release "-p:VatsysDir=$vatsysDirectory"
 if ($LASTEXITCODE -ne 0) { throw 'Offline checks failed.' }
+dotnet run --project (Join-Path $PSScriptRoot 'LayoutChecks\LayoutChecks.csproj') -c Release "-p:VatsysDir=$vatsysDirectory" -- "$vatsysDirectory"
+if ($LASTEXITCODE -ne 0) { throw 'Connection layout checks failed.' }
 dotnet build (Join-Path $PSScriptRoot 'Installer\InstallControllerLogoff.csproj') -c Release
 if ($LASTEXITCODE -ne 0) { throw 'Installer build failed.' }
 Write-Host 'Built plugin, passed offline checks, and built installer.'

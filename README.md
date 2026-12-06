@@ -1,4 +1,4 @@
-# Controller Logoff — v1.1.1
+# Controller Logoff — v1.1.2
 
 Open **Settings → Connection** in vatSys and enter your planned logoff time (UTC) as four digits, for example `1430`. The connection status is centred between the time field and the Connect or Disconnect button.
 
@@ -8,6 +8,7 @@ Open **Settings → Connection** in vatSys and enter your planned logoff time (U
 - `source/Core` — logoff state, controller-information responses, and query handling.
 - `source/Installer` — Windows installer source.
 - `source/Checks` — offline checks using the vatSys network assembly.
+- `source/LayoutChecks` — checks for clipping and alignment on the vatSys Connection form.
 - `source/Build.ps1` — builds the plugin, runs checks, then builds the installer.
 
 ## Build

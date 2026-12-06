@@ -21,7 +21,6 @@ namespace ControllerLogoff
             Padding = Padding.Empty;
             BackColor = Colours.GetColour(Colours.Identities.WindowBackground);
             Size = size;
-            Dock = DockStyle.Left;
             var label = new TextLabel
             {
                 Text = "Logoff (UTC)", HasBorder = false, InteractiveText = false,
